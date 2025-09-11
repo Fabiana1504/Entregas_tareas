@@ -24,7 +24,35 @@ const submit = async (req, res, next) => {
     });
     
     if (existingSubmission) {
-      return next(createConflictError('Ya existe una entrega para esta tarea. Usa PUT para actualizarla.'));
+      // Si ya existe una entrega, actualizarla en lugar de crear una nueva
+      console.log('📝 Actualizando entrega existente:', existingSubmission._id);
+      
+      // Verificar que el archivo es PDF
+      if (req.file.mimetype !== 'application/pdf') {
+        // Limpiar archivo subido
+        deleteFile(req.file.path);
+        return next(createValidationError('Solo se permiten archivos PDF'));
+      }
+      
+      // Eliminar archivo anterior
+      deleteFile(existingSubmission.filePath);
+      
+      // Actualizar información del archivo
+      existingSubmission.fileName = req.file.filename;
+      existingSubmission.filePath = req.file.path;
+      existingSubmission.fileSize = req.file.size;
+      existingSubmission.mimeType = req.file.mimetype;
+      existingSubmission.uploadedAt = new Date();
+      
+      await existingSubmission.save();
+      
+      // Poblar información del estudiante
+      await existingSubmission.populate('student', 'name email');
+      
+      return res.status(200).json({
+        message: 'Entrega actualizada exitosamente',
+        submission: existingSubmission
+      });
     }
     
     // Verificar que se subió un archivo
@@ -128,22 +156,36 @@ const updateSubmission = async (req, res, next) => {
 const listSubmissionsByTask = async (req, res, next) => {
   try {
     const { taskId } = req.params;
+    console.log('📋 Listando entregas para tarea:', taskId);
+    console.log('👤 Usuario solicitante:', req.user.email, req.user.role);
     
     // Verificar que la tarea existe
     const task = await Task.findById(taskId);
     if (!task) {
+      console.log('❌ Tarea no encontrada:', taskId);
       return next(createNotFoundError('Tarea no encontrada'));
     }
     
+    console.log('✅ Tarea encontrada:', task.title);
+    console.log('👨‍🏫 Creador de la tarea:', task.createdBy);
+    console.log('👤 Usuario actual:', req.user.id);
+    
     // Verificar permisos (solo el profesor creador puede ver las entregas)
     if (task.createdBy.toString() !== req.user.id.toString()) {
+      console.log('❌ Sin permisos para ver entregas de esta tarea');
       return next(createForbiddenError('No tienes permisos para ver las entregas de esta tarea'));
     }
     
     // Buscar entregas de la tarea
+    console.log('🔍 Buscando entregas para tarea:', taskId);
     const submissions = await Submission.find({ task: taskId })
       .populate('student', 'name email')
       .sort({ uploadedAt: -1 });
+    
+    console.log('📤 Entregas encontradas:', submissions.length);
+    submissions.forEach(submission => {
+      console.log(`  - ${submission.student.name} (${submission.student.email}): ${submission.fileName}`);
+    });
     
     // Agregar URL de descarga a cada entrega
     const submissionsWithDownloadUrl = submissions.map(submission => ({
@@ -156,6 +198,7 @@ const listSubmissionsByTask = async (req, res, next) => {
     });
     
   } catch (error) {
+    console.error('❌ Error listando entregas:', error);
     next(error);
   }
 };

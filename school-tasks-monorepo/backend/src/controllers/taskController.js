@@ -6,9 +6,15 @@ const { createValidationError, createNotFoundError, createForbiddenError } = req
 // Crear nueva tarea (solo profesores)
 const createTask = async (req, res, next) => {
   try {
+    console.log('📝 Creando nueva tarea...');
+    console.log('👤 Usuario:', req.user ? req.user.email : 'No encontrado');
+    console.log('🎭 Rol:', req.user ? req.user.role : 'No encontrado');
+    console.log('📋 Datos recibidos:', req.body);
+    
     // Verificar errores de validación
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
+      console.log('❌ Errores de validación:', errors.array());
       return next(createValidationError('Datos de entrada inválidos', errors.array()));
     }
     
@@ -22,17 +28,20 @@ const createTask = async (req, res, next) => {
       createdBy: req.user._id
     });
     
+    console.log('💾 Guardando tarea...');
     await task.save();
     
     // Poblar información del creador
     await task.populate('createdBy', 'name email role');
     
+    console.log('✅ Tarea creada exitosamente:', task._id);
     res.status(201).json({
       message: 'Tarea creada exitosamente',
       task
     });
     
   } catch (error) {
+    console.error('❌ Error creando tarea:', error);
     next(error);
   }
 };

@@ -131,6 +131,7 @@ export class AuthManager {
       
       // Redirigir al dashboard después de un breve delay
       setTimeout(() => {
+        console.log('🔄 Redirigiendo al dashboard...');
         window.location.href = '/dashboard.html';
       }, 1000);
       
@@ -195,6 +196,7 @@ export class AuthManager {
       
       // Redirigir al dashboard después de un breve delay
       setTimeout(() => {
+        console.log('🔄 Redirigiendo al dashboard...');
         window.location.href = '/dashboard.html';
       }, 1000);
       

@@ -13,7 +13,7 @@ const generateToken = (user) => {
       role: user.role,
       name: user.name
     }, 
-    process.env.JWT_SECRET, 
+    process.env.JWT_SECRET || 'tu_jwt_secret_muy_seguro_aqui', 
     { expiresIn: '2h' } // Token válido por 2 horas
   );
 };
@@ -21,9 +21,12 @@ const generateToken = (user) => {
 // Registro de nuevo usuario
 const register = async (req, res, next) => {
   try {
+    console.log('🔐 Intentando registrar usuario:', req.body);
+    
     // Verificar errores de validación
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
+      console.log('❌ Errores de validación:', errors.array());
       return next(createValidationError('Datos de entrada inválidos', errors.array()));
     }
     
@@ -36,19 +39,16 @@ const register = async (req, res, next) => {
       return next(createConflictError('El email ya está registrado'));
     }
     
-    // Encriptar contraseña con bcrypt (10 salt rounds)
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-    
-    // Crear nuevo usuario
+    // Crear nuevo usuario (la encriptación se hace automáticamente en el modelo)
     const user = new User({
       name,
       email,
-      passwordHash,
+      passwordHash: password, // El modelo se encarga de encriptar
       role
     });
     
     await user.save();
+    console.log('✅ Usuario guardado exitosamente:', user.email);
     
     // Generar token
     const token = generateToken(user);
@@ -61,6 +61,7 @@ const register = async (req, res, next) => {
       role: user.role
     };
     
+    console.log('🎉 Usuario registrado exitosamente');
     res.status(201).json({
       message: 'Usuario registrado exitosamente',
       token,
@@ -68,6 +69,7 @@ const register = async (req, res, next) => {
     });
     
   } catch (error) {
+    console.error('❌ Error en registro:', error);
     next(error);
   }
 };
@@ -90,8 +92,8 @@ const login = async (req, res, next) => {
       return next(createUnauthorizedError('Credenciales inválidas'));
     }
     
-    // Comparar contraseña con bcrypt
-    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+    // Comparar contraseña usando el método del modelo
+    const isPasswordValid = await user.comparePassword(password);
     
     if (!isPasswordValid) {
       return next(createUnauthorizedError('Credenciales inválidas'));

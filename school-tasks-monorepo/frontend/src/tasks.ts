@@ -33,6 +33,7 @@ interface TasksResponse {
 export class TaskManager {
   private ui: UIManager;
   private currentUser: any;
+  private tasks: Task[] = [];
 
   constructor() {
     this.ui = new UIManager();
@@ -128,6 +129,9 @@ export class TaskManager {
       const response = await api.get<TasksResponse>('/tasks', { params });
       
       if (response.data) {
+        // Almacenar tareas en la propiedad de la clase
+        this.tasks = response.data.tasks;
+        
         // Cargar conteo de entregas para cada tarea si es profesor
         if (this.currentUser?.role === 'profesor') {
           await this.loadSubmissionCounts(response.data.tasks);
@@ -222,6 +226,61 @@ export class TaskManager {
     // Renderizar cada tarea
     tasks.forEach(task => {
       const row = this.createTaskRow(task);
+      tableBody.appendChild(row);
+    });
+
+    // También renderizar en la tabla de estudiantes si es necesario
+    this.renderStudentTasks(tasks);
+  }
+
+  // Renderizar tareas para estudiantes
+  private renderStudentTasks(tasks: Task[]): void {
+    const myTasksTable = document.getElementById('myTasksTable');
+    const myTasksEmpty = document.getElementById('myTasksEmpty');
+    
+    if (!myTasksTable || !myTasksEmpty) return;
+
+    if (tasks.length === 0) {
+      myTasksTable.classList.add('hidden');
+      myTasksEmpty.classList.remove('hidden');
+      return;
+    }
+
+    myTasksTable.classList.remove('hidden');
+    myTasksEmpty.classList.add('hidden');
+
+    // Crear estructura de tabla para estudiantes si no existe
+    let tableBody = myTasksTable.querySelector('tbody');
+    if (!tableBody) {
+      const table = document.createElement('table');
+      table.className = 'min-w-full divide-y divide-gray-200';
+      
+      const thead = document.createElement('thead');
+      thead.className = 'bg-gradient-to-r from-green-50 to-emerald-50';
+      thead.innerHTML = `
+        <tr>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Título</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Descripción</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha de vencimiento</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Profesor</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Estado</th>
+        </tr>
+      `;
+      
+      tableBody = document.createElement('tbody');
+      tableBody.className = 'bg-white divide-y divide-gray-200';
+      
+      table.appendChild(thead);
+      table.appendChild(tableBody);
+      myTasksTable.appendChild(table);
+    }
+
+    // Limpiar contenido existente
+    tableBody.innerHTML = '';
+
+    // Renderizar cada tarea para estudiantes
+    tasks.forEach(task => {
+      const row = this.createStudentTaskRow(task);
       tableBody.appendChild(row);
     });
   }
@@ -336,6 +395,69 @@ export class TaskManager {
 
     // Agregar event listeners a los botones
     this.attachTaskRowListeners(row, task);
+
+    return row;
+  }
+
+  // Crear fila de tarea para estudiantes
+  private createStudentTaskRow(task: Task): HTMLTableRowElement {
+    const row = document.createElement('tr');
+    row.className = 'hover:bg-gray-50';
+    
+    const dueDate = new Date(task.dueDate);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const taskDate = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate());
+    
+    // Determinar estado de la fecha
+    let dateStatus = 'future';
+    let dateBadge = '';
+    
+    if (taskDate < today) {
+      dateStatus = 'overdue';
+      dateBadge = '<span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">Vencida</span>';
+    } else if (taskDate.getTime() === today.getTime()) {
+      dateStatus = 'today';
+      dateBadge = '<span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">Hoy</span>';
+    } else {
+      dateStatus = 'future';
+      dateBadge = '<span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">Futura</span>';
+    }
+    
+    const dueDateFormatted = dueDate.toLocaleDateString('es-ES', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+    // Estado de entrega (por ahora simulado)
+    const submissionStatus = 'Pendiente'; // Esto se actualizará cuando se implemente la lógica de entregas
+    const statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">Pendiente</span>';
+
+    row.innerHTML = `
+      <td class="px-6 py-4 whitespace-nowrap">
+        <div class="text-sm font-medium text-gray-900">${task.title}</div>
+      </td>
+      <td class="px-6 py-4">
+        <div class="text-sm text-gray-600 max-w-xs truncate">${task.description}</div>
+      </td>
+      <td class="px-6 py-4 whitespace-nowrap">
+        <div class="flex items-center">
+          <span class="text-sm ${dateStatus === 'overdue' ? 'text-red-600' : dateStatus === 'today' ? 'text-yellow-600' : 'text-gray-600'}">
+            ${dueDateFormatted}
+          </span>
+          ${dateBadge}
+        </div>
+      </td>
+      <td class="px-6 py-4 whitespace-nowrap">
+        <div class="text-sm text-gray-600">${task.createdBy.name}</div>
+      </td>
+      <td class="px-6 py-4 whitespace-nowrap">
+        ${statusBadge}
+      </td>
+    `;
 
     return row;
   }
@@ -514,5 +636,10 @@ export class TaskManager {
         spinner.classList.add('hidden');
       }
     }
+  }
+
+  // Obtener tareas cargadas
+  public getTasks(): Task[] {
+    return this.tasks;
   }
 }

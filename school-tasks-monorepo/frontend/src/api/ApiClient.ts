@@ -18,9 +18,15 @@ api.interceptors.request.use(config => {
   // Obtener token del localStorage
   const token = localStorage.getItem('token');
   
+  console.log('🌐 Enviando petición a:', config.url);
+  console.log('🔑 Token disponible:', !!token);
+  
   // Si existe token, agregarlo al header Authorization
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+    console.log('✅ Token agregado al header');
+  } else {
+    console.log('❌ No hay token disponible');
   }
   
   return config;
