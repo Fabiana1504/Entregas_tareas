@@ -49,6 +49,10 @@ const createTask = async (req, res, next) => {
 // Listar tareas con paginación y búsqueda
 const listTasks = async (req, res, next) => {
   try {
+    console.log('📋 Iniciando listado de tareas...');
+    console.log('👤 Usuario:', req.user ? req.user.email : 'No autenticado');
+    console.log('📊 Query params:', req.query);
+    
     const { 
       page = 1, 
       limit = 10, 
@@ -66,20 +70,30 @@ const listTasks = async (req, res, next) => {
       ];
     }
     
+    console.log('🔍 Filtros aplicados:', filters);
+    
     // Configurar paginación
     const skip = (parseInt(page) - 1) * parseInt(limit);
     
+    console.log('📄 Configuración de paginación - skip:', skip, 'limit:', parseInt(limit));
+    
     // Ejecutar consulta
+    console.log('🔍 Ejecutando consulta a la base de datos...');
     const tasks = await Task.find(filters)
       .populate('createdBy', 'name email role')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit));
     
+    console.log('✅ Tareas encontradas:', tasks.length);
+    
     // Contar total de documentos
+    console.log('🔢 Contando total de documentos...');
     const total = await Task.countDocuments(filters);
     
-    res.json({
+    console.log('📊 Total de tareas:', total);
+    
+    const response = {
       tasks,
       pagination: {
         current: parseInt(page),
@@ -87,9 +101,13 @@ const listTasks = async (req, res, next) => {
         total,
         limit: parseInt(limit)
       }
-    });
+    };
+    
+    console.log('📤 Enviando respuesta:', { tasksCount: tasks.length, total });
+    res.json(response);
     
   } catch (error) {
+    console.error('❌ Error en listTasks:', error);
     next(error);
   }
 };

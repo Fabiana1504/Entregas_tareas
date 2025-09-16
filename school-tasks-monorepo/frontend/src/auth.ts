@@ -37,15 +37,15 @@ export class AuthManager {
     }
 
     // Botones para alternar entre formularios
-    const showRegisterBtn = document.getElementById('showRegister');
-    const showLoginBtn = document.getElementById('showLogin');
+    const loginTab = document.getElementById('loginTab');
+    const registerTab = document.getElementById('registerTab');
 
-    if (showRegisterBtn) {
-      showRegisterBtn.addEventListener('click', this.showRegisterForm.bind(this));
+    if (loginTab) {
+      loginTab.addEventListener('click', this.showLoginForm.bind(this));
     }
 
-    if (showLoginBtn) {
-      showLoginBtn.addEventListener('click', this.showLoginForm.bind(this));
+    if (registerTab) {
+      registerTab.addEventListener('click', this.showRegisterForm.bind(this));
     }
 
     // Botón de logout en dashboard
@@ -65,12 +65,12 @@ export class AuthManager {
     if (loginForm) loginForm.classList.add('hidden');
     if (registerForm) registerForm.classList.remove('hidden');
     if (loginTab) {
-      loginTab.classList.remove('tab-button-active');
-      loginTab.classList.add('tab-button-inactive');
+      loginTab.classList.remove('bg-white', 'text-blue-600', 'shadow-sm');
+      loginTab.classList.add('text-gray-500', 'hover:text-gray-700');
     }
     if (registerTab) {
-      registerTab.classList.remove('tab-button-inactive');
-      registerTab.classList.add('tab-button-active');
+      registerTab.classList.remove('text-gray-500', 'hover:text-gray-700');
+      registerTab.classList.add('bg-white', 'text-blue-600', 'shadow-sm');
     }
   }
 
@@ -84,12 +84,12 @@ export class AuthManager {
     if (loginForm) loginForm.classList.remove('hidden');
     if (registerForm) registerForm.classList.add('hidden');
     if (loginTab) {
-      loginTab.classList.remove('tab-button-inactive');
-      loginTab.classList.add('tab-button-active');
+      loginTab.classList.remove('text-gray-500', 'hover:text-gray-700');
+      loginTab.classList.add('bg-white', 'text-blue-600', 'shadow-sm');
     }
     if (registerTab) {
-      registerTab.classList.remove('tab-button-active');
-      registerTab.classList.add('tab-button-inactive');
+      registerTab.classList.remove('bg-white', 'text-blue-600', 'shadow-sm');
+      registerTab.classList.add('text-gray-500', 'hover:text-gray-700');
     }
   }
 

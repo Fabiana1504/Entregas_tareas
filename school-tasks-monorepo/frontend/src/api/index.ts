@@ -1,5 +1,5 @@
 // Configuración de API
-export const API_BASE_URL = 'http://localhost:3000/api';
+export const API_BASE_URL = 'http://localhost:4000/api/v1';
 
 // Configuración de headers por defecto
 export const getDefaultHeaders = () => ({

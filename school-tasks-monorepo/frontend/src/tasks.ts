@@ -38,6 +38,7 @@ export class TaskManager {
   constructor() {
     this.ui = new UIManager();
     this.currentUser = this.getCurrentUser();
+    console.log('📋 TaskManager inicializado con usuario:', this.currentUser?.email, this.currentUser?.role);
     this.initializeEventListeners();
   }
 
@@ -117,6 +118,11 @@ export class TaskManager {
   // Cargar tareas desde el servidor
   public async loadTasks(): Promise<void> {
     try {
+      // Obtener usuario actual del localStorage cada vez
+      const currentUser = this.getCurrentUser();
+      console.log('📋 Cargando tareas...');
+      console.log('👤 Usuario actual:', currentUser?.email, currentUser?.role);
+      console.log('🔑 Token disponible:', !!localStorage.getItem('token'));
       this.showLoading('tasks');
       
       const searchQuery = (document.getElementById('searchTasks') as HTMLInputElement)?.value || '';
@@ -126,21 +132,30 @@ export class TaskManager {
       if (searchQuery) params.q = searchQuery;
       if (statusFilter) params.status = statusFilter;
 
+      console.log('📡 Enviando petición a /tasks con params:', params);
       const response = await api.get<TasksResponse>('/tasks', { params });
+      
+      console.log('📡 Respuesta de API:', response.data);
+      console.log('📊 Número de tareas recibidas:', response.data?.tasks?.length || 0);
       
       if (response.data) {
         // Almacenar tareas en la propiedad de la clase
         this.tasks = response.data.tasks;
         
         // Cargar conteo de entregas para cada tarea si es profesor
-        if (this.currentUser?.role === 'profesor') {
+        if (currentUser?.role === 'profesor') {
           await this.loadSubmissionCounts(response.data.tasks);
         }
         
         this.renderTasks(response.data.tasks);
         this.hideLoading('tasks');
+      } else {
+        console.log('❌ No hay datos en la respuesta');
+        this.showEmptyState('tasks');
+        this.hideLoading('tasks');
       }
     } catch (error) {
+      console.error('❌ Error en loadTasks:', error);
       this.hideLoading('tasks');
       this.ui.showError(error instanceof Error ? error.message : 'Error al cargar las tareas');
       this.showEmptyState('tasks');
@@ -204,10 +219,16 @@ export class TaskManager {
 
   // Renderizar lista de tareas en la tabla
   private renderTasks(tasks: Task[]): void {
+    console.log('🎨 Renderizando tareas:', tasks.length, 'tareas');
     const tasksTable = document.getElementById('tasksTable');
     const tasksEmpty = document.getElementById('tasksEmpty');
     
-    if (!tasksTable || !tasksEmpty) return;
+    console.log('📋 Elementos DOM encontrados:', !!tasksTable, !!tasksEmpty);
+    
+    if (!tasksTable || !tasksEmpty) {
+      console.log('❌ Elementos DOM no encontrados');
+      return;
+    }
 
     if (tasks.length === 0) {
       tasksTable.classList.add('hidden');
@@ -541,6 +562,8 @@ export class TaskManager {
     const description = formData.get('description') as string;
     const dueDate = formData.get('dueDate') as string;
 
+    console.log('📝 Datos del formulario:', { taskId, title, description, dueDate });
+
     if (!title || !description || !dueDate) {
       this.ui.showError('Por favor, completa todos los campos');
       return;
@@ -555,19 +578,27 @@ export class TaskManager {
         dueDate: new Date(dueDate).toISOString()
       };
 
+      console.log('💾 Enviando datos de tarea:', taskData);
+
       if (taskId) {
         // Actualizar tarea existente
+        console.log('🔄 Actualizando tarea existente...');
         await this.updateTask(taskId, taskData);
         this.ui.showSuccess('Tarea actualizada exitosamente');
       } else {
         // Crear nueva tarea
-        await this.createTask(taskData);
+        console.log('✨ Creando nueva tarea...');
+        const newTask = await this.createTask(taskData);
+        console.log('✅ Tarea creada:', newTask);
         this.ui.showSuccess('Tarea creada exitosamente');
       }
 
       this.hideTaskModal();
+      console.log('🔄 Recargando tareas...');
       await this.loadTasks();
+      console.log('✅ Tareas recargadas');
     } catch (error) {
+      console.error('❌ Error en handleTaskSubmit:', error);
       this.ui.showError(error instanceof Error ? error.message : 'Error al guardar la tarea');
     } finally {
       this.setLoading('saveTask', false);
@@ -591,8 +622,133 @@ export class TaskManager {
 
   // Ver entregas de una tarea
   private async viewTaskSubmissions(taskId: string): Promise<void> {
-    // Esta funcionalidad se implementará en el módulo de submissions
-    console.log('Ver entregas de tarea:', taskId);
+    try {
+      console.log('👀 Cargando entregas de tarea:', taskId);
+      
+      // Mostrar modal
+      const modal = document.getElementById('submissionsModal');
+      const modalTitle = document.getElementById('submissionsModalTitle');
+      const modalContent = document.getElementById('submissionsModalContent');
+      const modalLoading = document.getElementById('submissionsModalLoading');
+      const modalTable = document.getElementById('submissionsModalTable');
+      
+      if (!modal || !modalTitle || !modalContent || !modalLoading || !modalTable) {
+        console.error('❌ Elementos del modal no encontrados');
+        return;
+      }
+      
+      // Configurar modal
+      modalTitle.textContent = 'Entregas de la Tarea';
+      modal.classList.remove('hidden');
+      modalTable.classList.add('hidden');
+      modalLoading.classList.remove('hidden');
+      
+      // Cargar entregas
+      const response = await api.get(`/tasks/${taskId}/submissions`);
+      console.log('📡 Entregas cargadas:', response.data);
+      
+      // Renderizar entregas
+      this.renderTaskSubmissions(response.data, modalTable);
+      
+      // Ocultar loading y mostrar tabla
+      modalLoading.classList.add('hidden');
+      modalTable.classList.remove('hidden');
+      
+    } catch (error) {
+      console.error('❌ Error cargando entregas:', error);
+      this.ui.showError('Error al cargar las entregas de la tarea');
+      
+      // Ocultar modal en caso de error
+      const modal = document.getElementById('submissionsModal');
+      if (modal) {
+        modal.classList.add('hidden');
+      }
+    }
+  }
+  
+  // Renderizar entregas de una tarea específica
+  private renderTaskSubmissions(submissions: any[], tableElement: HTMLElement): void {
+    console.log('🎨 Renderizando entregas:', submissions.length);
+    
+    if (submissions.length === 0) {
+      tableElement.innerHTML = `
+        <div class="text-center py-8 text-gray-500">
+          <svg class="w-12 h-12 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          <p class="text-lg font-medium">No hay entregas</p>
+          <p class="text-sm">Los estudiantes aún no han entregado trabajos para esta tarea.</p>
+        </div>
+      `;
+      return;
+    }
+    
+    const tableHTML = `
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Estudiante</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Archivo</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha de Entrega</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="bg-white divide-y divide-gray-200">
+            ${submissions.map(submission => `
+              <tr>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <div class="flex items-center">
+                    <div class="flex-shrink-0 h-10 w-10">
+                      <div class="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center">
+                        <span class="text-sm font-medium text-blue-600">
+                          ${submission.student?.name?.charAt(0)?.toUpperCase() || 'E'}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="ml-4">
+                      <div class="text-sm font-medium text-gray-900">${submission.student?.name || 'Sin nombre'}</div>
+                      <div class="text-sm text-gray-500">${submission.student?.email || 'Sin email'}</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  ${submission.filePath ? `
+                    <div class="flex items-center">
+                      <svg class="w-5 h-5 text-red-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                      </svg>
+                      <a href="/uploads/${submission.filePath}" target="_blank" class="text-blue-600 hover:text-blue-800 text-sm">
+                        Ver PDF
+                      </a>
+                    </div>
+                  ` : '<span class="text-gray-400 text-sm">Sin archivo</span>'}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  ${new Date(submission.submittedAt).toLocaleDateString('es-ES', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                  ${submission.filePath ? `
+                    <a href="/uploads/${submission.filePath}" target="_blank" 
+                       class="text-blue-600 hover:text-blue-900 mr-3">
+                      Descargar
+                    </a>
+                  ` : ''}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    
+    tableElement.innerHTML = tableHTML;
   }
 
   // Mostrar estado de carga
@@ -613,9 +769,12 @@ export class TaskManager {
 
   // Mostrar estado vacío
   private showEmptyState(type: string): void {
+    console.log('📭 Mostrando estado vacío para:', type);
     const empty = document.getElementById(`${type}Empty`);
+    console.log('📭 Elemento encontrado:', !!empty);
     if (empty) {
       empty.classList.remove('hidden');
+      console.log('📭 Estado vacío mostrado');
     }
   }
 

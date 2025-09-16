@@ -6,6 +6,7 @@ import './styles/student-dashboard.css';
 import { AuthManager } from './auth';
 import { TaskManager } from './tasks';
 import { UIManager } from './ui';
+import { apiGet } from './api';
 
 // Inicializar la aplicación cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', () => {
@@ -102,7 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (myTasksEmpty) myTasksEmpty.classList.add('hidden');
         
         // Actualizar contadores
-        updateStudentTaskCounters(tasks);
+        await updateStudentTaskCounters(tasks);
       } else {
         if (myTasksTable) myTasksTable.classList.add('hidden');
         if (myTasksEmpty) myTasksEmpty.classList.remove('hidden');
@@ -113,18 +114,35 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Función para actualizar contadores de tareas del estudiante
-  function updateStudentTaskCounters(tasks: any[]) {
+  async function updateStudentTaskCounters(tasks: any[]) {
     const pendingCount = document.getElementById('pendingCount');
     const submittedCount = document.getElementById('submittedCount');
     
-    if (pendingCount) {
-      // Por ahora mostramos el total de tareas como pendientes
-      pendingCount.textContent = tasks.length.toString();
-    }
-    
-    if (submittedCount) {
-      // Por ahora mostramos 0 como entregadas
-      submittedCount.textContent = '0';
+    try {
+      // Obtener las entregas del estudiante actual
+      const token = localStorage.getItem('token');
+      const submissions = await apiGet('/submissions/mine', token || undefined);
+      console.log('📊 Entregas del estudiante:', submissions.length);
+      
+      // Calcular tareas entregadas y pendientes
+      const submittedTaskIds = new Set(submissions.map((sub: any) => sub.task._id));
+      const pendingTasks = tasks.filter(task => !submittedTaskIds.has(task._id));
+      const submittedTasks = tasks.filter(task => submittedTaskIds.has(task._id));
+      
+      console.log('📈 Contadores - Pendientes:', pendingTasks.length, 'Entregadas:', submittedTasks.length);
+      
+      if (pendingCount) {
+        pendingCount.textContent = pendingTasks.length.toString();
+      }
+      
+      if (submittedCount) {
+        submittedCount.textContent = submittedTasks.length.toString();
+      }
+    } catch (error) {
+      console.error('❌ Error actualizando contadores:', error);
+      // Fallback a valores por defecto
+      if (pendingCount) pendingCount.textContent = tasks.length.toString();
+      if (submittedCount) submittedCount.textContent = '0';
     }
   }
 
@@ -140,36 +158,24 @@ document.addEventListener('DOMContentLoaded', () => {
       if (mySubmissionsLoading) mySubmissionsLoading.classList.remove('hidden');
       
       // Llamar a la API para obtener las entregas del estudiante
-      const response = await fetch('http://localhost:4000/api/v1/submissions/mine', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
+      const token = localStorage.getItem('token');
+      const data = await apiGet('/submissions/mine', token || undefined);
+      const submissions = data.submissions || [];
       
-      if (response.ok) {
-        const data = await response.json();
-        const submissions = data.submissions || [];
+      console.log('✅ Entregas cargadas:', submissions.length);
+      
+      if (mySubmissionsLoading) mySubmissionsLoading.classList.add('hidden');
+      
+      if (submissions.length > 0) {
+        if (mySubmissionsTable) mySubmissionsTable.classList.remove('hidden');
+        if (mySubmissionsEmpty) mySubmissionsEmpty.classList.add('hidden');
         
-        console.log('✅ Entregas cargadas:', submissions.length);
+        // Renderizar entregas
+        renderStudentSubmissions(submissions);
         
-        if (mySubmissionsLoading) mySubmissionsLoading.classList.add('hidden');
-        
-        if (submissions.length > 0) {
-          if (mySubmissionsTable) mySubmissionsTable.classList.remove('hidden');
-          if (mySubmissionsEmpty) mySubmissionsEmpty.classList.add('hidden');
-          
-          // Renderizar entregas
-          renderStudentSubmissions(submissions);
-          
-          // Actualizar contadores
-          updateSubmissionCounters(submissions);
-        } else {
-          if (mySubmissionsTable) mySubmissionsTable.classList.add('hidden');
-          if (mySubmissionsEmpty) mySubmissionsEmpty.classList.remove('hidden');
-        }
+        // Actualizar contadores
+        updateSubmissionCounters(submissions);
       } else {
-        console.error('❌ Error cargando entregas:', response.status);
-        if (mySubmissionsLoading) mySubmissionsLoading.classList.add('hidden');
         if (mySubmissionsTable) mySubmissionsTable.classList.add('hidden');
         if (mySubmissionsEmpty) mySubmissionsEmpty.classList.remove('hidden');
       }
@@ -681,6 +687,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabs = ['myTasksTab', 'mySubmissionsTab', 'uploadTab'];
     const contents = ['myTasksContent', 'mySubmissionsContent', 'uploadContent'];
 
+
+
+
+
     tabs.forEach((tabId, index) => {
       const tab = document.getElementById(tabId);
       const content = document.getElementById(contents[index]);
@@ -859,8 +869,14 @@ document.addEventListener('DOMContentLoaded', () => {
             // Limpiar formulario
             uploadForm.reset();
             
-            // Recargar entregas del estudiante
+            // Recargar entregas del estudiante y actualizar contadores
             await loadStudentSubmissions();
+            
+            // Actualizar contadores de tareas
+            const tasks = taskManager.getTasks();
+            if (tasks && tasks.length > 0) {
+              await updateStudentTaskCounters(tasks);
+            }
             
           } else {
             const error = await response.json();

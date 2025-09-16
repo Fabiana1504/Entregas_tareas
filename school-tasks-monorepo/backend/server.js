@@ -61,9 +61,9 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 // Rutas de la API bajo /api/v1
 // IMPORTANTE: Las rutas más específicas deben ir ANTES que las generales
 app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1', submissionRoutes); // Debe ir ANTES que taskRoutes
 app.use('/api/v1/tasks', taskRoutes);
 app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/submissions', submissionRoutes); // Debe ir DESPUÉS que taskRoutes para evitar conflictos
 
 // Ruta de prueba para verificar que el servidor funciona
 app.get('/api/health', (req, res) => {
