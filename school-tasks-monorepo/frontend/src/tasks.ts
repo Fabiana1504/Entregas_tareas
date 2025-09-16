@@ -34,6 +34,7 @@ export class TaskManager {
   private ui: UIManager;
   private currentUser: any;
   private tasks: Task[] = [];
+  private submittedTaskIds: Set<string> = new Set();
 
   constructor() {
     this.ui = new UIManager();
@@ -453,9 +454,20 @@ export class TaskManager {
       minute: '2-digit'
     });
 
-    // Estado de entrega (por ahora simulado)
-    const submissionStatus = 'Pendiente'; // Esto se actualizará cuando se implemente la lógica de entregas
-    const statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">Pendiente</span>';
+    // Verificar si la tarea tiene entregas
+    let submissionStatus = 'Pendiente';
+    let statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">Pendiente</span>';
+    
+    // Comprobar si esta tarea está en la lista de entregas del estudiante
+    console.log(`🔍 Verificando tarea ${task._id} en createStudentTaskRow`);
+    const isSubmitted = this.isTaskSubmitted(task._id);
+    if (isSubmitted) {
+      console.log(`✅ Tarea ${task._id} está entregada, mostrando como completada`);
+      submissionStatus = 'Completada';
+      statusBadge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">Completada</span>';
+    } else {
+      console.log(`⚠️ Tarea ${task._id} NO está entregada, mostrando como pendiente`);
+    }
 
     row.innerHTML = `
       <td class="px-6 py-4 whitespace-nowrap">
@@ -800,5 +812,28 @@ export class TaskManager {
   // Obtener tareas cargadas
   public getTasks(): Task[] {
     return this.tasks;
+  }
+  
+  // Método para actualizar los IDs de tareas que tienen entregas
+  public setSubmittedTaskIds(ids: string[]): void {
+    this.submittedTaskIds = new Set(ids);
+    console.log('🔄 Tareas entregadas actualizadas:', ids);
+  }
+  
+  // Método para verificar si una tarea ya tiene entrega
+  public isTaskSubmitted(taskId: string): boolean {
+    // Convertir a string para asegurar que la comparación sea correcta
+    const taskIdStr = String(taskId);
+    
+    // Comprobar manualmente con una iteración de los elementos del Set
+    let found = false;
+    this.submittedTaskIds.forEach(id => {
+      if (String(id) === taskIdStr) {
+        found = true;
+      }
+    });
+    
+    console.log(`🔍 Verificando si tarea ${taskIdStr} está entregada:`, found);
+    return found;
   }
 }

@@ -13,6 +13,13 @@ router.post('/tasks/:taskId/submissions', [
   uploadPDF
 ], submit);
 
+// Ruta adicional para coincidir con el patrón usado en el frontend
+router.post('/tasks/:taskId/submissions', [
+  verifyToken,
+  requireRole('estudiante'),
+  uploadPDF
+], submit);
+
 // PUT /submissions/:id - Actualizar entrega (estudiante propietario)
 router.put('/:id', [
   verifyToken,

@@ -2,7 +2,9 @@
 const express = require('express');
 const { body } = require('express-validator');
 const { createTask, listTasks, getTask, updateTask, deleteTask } = require('../controllers/taskController');
+const { submit } = require('../controllers/submissionController');
 const { verifyToken, requireRole } = require('../middlewares/auth');
+const { uploadPDF } = require('../middlewares/upload');
 
 const router = express.Router();
 
@@ -54,5 +56,12 @@ router.delete('/:id', [
   verifyToken,
   requireRole('profesor')
 ], deleteTask);
+
+// POST /tasks/:taskId/submissions - Enviar entrega para una tarea (estudiante) - Ruta duplicada para compatibilidad
+router.post('/:taskId/submissions', [
+  verifyToken,
+  requireRole('estudiante'),
+  uploadPDF
+], submit);
 
 module.exports = router;

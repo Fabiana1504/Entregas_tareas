@@ -87,6 +87,18 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       console.log('📚 Cargando tareas para estudiante...');
       
+      // Primero cargar las entregas del estudiante para saber cuáles están completadas
+      const token = localStorage.getItem('token');
+      const submissionsResponse = await apiGet('/submissions/mine', token || undefined);
+      const submissions = submissionsResponse.submissions || [];
+      
+      // Extraer IDs de las tareas entregadas
+      const submittedTaskIds = submissions.map((sub: any) => sub.task._id);
+      console.log('🔑 IDs de tareas ya entregadas:', submittedTaskIds);
+      
+      // Actualizar el TaskManager con estos IDs
+      taskManager.setSubmittedTaskIds(submittedTaskIds);
+      
       // Cargar todas las tareas disponibles (las que publica el profesor)
       await taskManager.loadTasks();
       
@@ -121,13 +133,19 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       // Obtener las entregas del estudiante actual
       const token = localStorage.getItem('token');
-      const submissions = await apiGet('/submissions/mine', token || undefined);
+      const response = await apiGet('/submissions/mine', token || undefined);
+      const submissions = response.submissions || [];
       console.log('📊 Entregas del estudiante:', submissions.length);
       
       // Calcular tareas entregadas y pendientes
-      const submittedTaskIds = new Set(submissions.map((sub: any) => sub.task._id));
-      const pendingTasks = tasks.filter(task => !submittedTaskIds.has(task._id));
-      const submittedTasks = tasks.filter(task => submittedTaskIds.has(task._id));
+      const submittedTaskIds = submissions.map((sub: any) => sub.task._id);
+      const submittedTaskIdsSet = new Set(submittedTaskIds);
+      const pendingTasks = tasks.filter(task => !submittedTaskIdsSet.has(task._id));
+      const submittedTasks = tasks.filter(task => submittedTaskIdsSet.has(task._id));
+      
+      // Actualizar la lista de tareas entregadas en el TaskManager
+      console.log('📊 IDs de tareas entregadas:', submittedTaskIds);
+      taskManager.setSubmittedTaskIds(submittedTaskIds);
       
       console.log('📈 Contadores - Pendientes:', pendingTasks.length, 'Entregadas:', submittedTasks.length);
       
@@ -316,13 +334,25 @@ document.addEventListener('DOMContentLoaded', () => {
         // Obtener las tareas cargadas
         const tasks = taskManager.getTasks();
         if (tasks && tasks.length > 0) {
-        tasks.forEach(task => {
-          const option = document.createElement('option');
-          option.value = task._id;
-          option.textContent = `${task.title} - ${(task as any).subject || 'Sin materia'}`;
-          taskSelect.appendChild(option);
-        });
-          console.log(`✅ Cargadas ${tasks.length} tareas en el selector`);
+          // Filtrar solo tareas pendientes (que no tengan entregas)
+          const pendingTasks = tasks.filter(task => !taskManager.isTaskSubmitted(task._id));
+          
+          if (pendingTasks.length > 0) {
+            pendingTasks.forEach(task => {
+              const option = document.createElement('option');
+              option.value = task._id;
+              option.textContent = `${task.title} - ${(task as any).subject || 'Sin materia'}`;
+              taskSelect.appendChild(option);
+            });
+            console.log(`✅ Cargadas ${pendingTasks.length} tareas pendientes en el selector`);
+          } else {
+            const option = document.createElement('option');
+            option.value = "";
+            option.textContent = "¡Todas las tareas han sido entregadas!";
+            option.disabled = true;
+            taskSelect.appendChild(option);
+            console.log('✅ No hay tareas pendientes para entregar');
+          }
         } else {
           console.log('⚠️ No hay tareas disponibles para el selector');
         }
@@ -847,7 +877,8 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           
           // Llamar a la API
-          const response = await fetch(`http://localhost:4000/api/v1/tasks/${taskId}/submissions`, {
+          // Cambiamos la URL para usar la ruta de submissions que ya está configurada correctamente
+          const response = await fetch(`http://localhost:4000/api/v1/submissions/tasks/${taskId}/submissions`, {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -876,6 +907,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const tasks = taskManager.getTasks();
             if (tasks && tasks.length > 0) {
               await updateStudentTaskCounters(tasks);
+              
+              // Recargar las tareas para que se reflejen los cambios en la UI
+              await loadStudentTasks();
             }
             
           } else {
